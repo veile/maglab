@@ -2,6 +2,7 @@ import pandas as pd
 import numpy as np
 
 import glob
+import os
 import re
 
 from scipy.interpolate import interp1d
@@ -10,23 +11,34 @@ def nearest_idx(arr, x):
     return np.abs(arr-x).argmin()
 
 nearest=nearest_idx
+
+
+def _extract_filename(folder):
+    folder_str = os.fspath(folder).rstrip('/\\')
+    folder_name = re.split(r'[\\/]', folder_str)[-1]
+    if folder_name in ('', '.', '..'):
+        resolved = os.path.abspath(folder_str or '.').rstrip('/\\')
+        folder_name = re.split(r'[\\/]', resolved)[-1]
+    match = re.match(r'^(.*?)\s*\(ProfileData\)$', folder_name)
+    if match and match.group(1):
+        return match.group(1)
+    return folder_name
 # Class should be constructed differently with a load from file method and
 # just a df+log init
 class VSM():
     def __init__(self, folder, fmt='%Y-%m-%d %H:%M:%S', weight=None, name=None, remake=False):
         self.fmt = fmt
-        self.folder = folder
+        self.folder = os.fspath(folder)
         self.weight = weight
         
         
-        search = re.search(r'\/.*\/(.*) \(ProfileData\)', self.folder)
-        self.filename = search.group(1)
+        self.filename = _extract_filename(self.folder)
         if not name:
             self.name = self.filename
         
         if not remake:
             try:
-                self.df = pd.read_pickle(self.folder+"/"+self.filename+".pkl")
+                self.df = pd.read_pickle(os.path.join(self.folder, self.filename + ".pkl"))
             except IOError:
                 self.make_pickle()
         else:
@@ -39,7 +51,7 @@ class VSM():
         self.retrieve_log()
     
     def make_pickle(self):
-        files = glob.glob(self.folder+"/*.dat")
+        files = glob.glob(os.path.join(self.folder, "*.dat"))
         
         df = pd.concat((pd.read_csv(f[:-4]+'.txt', delimiter='\s+',
                        header=8) for f in files))
@@ -94,12 +106,12 @@ class VSM():
         except KeyError:
             df['AvgTemperature'] = np.nan
 
-        df.to_pickle(self.folder+"/"+self.filename+".pkl")
+        df.to_pickle(os.path.join(self.folder, self.filename + ".pkl"))
         
         self.df = df
         
     def retrieve_log(self):
-        filename = glob.glob(self.folder+'/*_Log.txt')[0]
+        filename = glob.glob(os.path.join(self.folder, '*_Log.txt'))[0]
         with open(filename, 'r') as f:
                 content = f.readlines()
                 
